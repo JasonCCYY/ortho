@@ -44,7 +44,17 @@ function rocToAD(value) {
   if (date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) return null;
   return [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('/');
 }
-function stripZeros(s) { return s ? String(s).replace(/^0+/,'') || '0' : ''; }
+function patientIdentity(line, headerMrn) {
+  const text = String(line ?? '').normalize('NFKC').trim();
+  const match = text.match(/^病患\s*:\s*(\d{5,10})[ \t]*(\p{Script=Han}{2,4})$/u);
+  if (!match) return { mrn: '', name: '' };
+  const mrn = match[1].replace(/^0+/, '');
+  const header = String(headerMrn ?? '').normalize('NFKC').trim();
+  if (!mrn || (/^\d{5,10}$/.test(header) && header.replace(/^0+/, '') !== mrn)) {
+    return { mrn: '', name: '' };
+  }
+  return { mrn, name: match[2] };
+}
 function todayStr(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -92,8 +102,8 @@ module.exports = async (req, res) => {
 
 擷取該黃色框的以下欄位（不確定來源則填null/[]）：
 
-1. mrn: 「病患:」標籤後的純數字（通常 7–10 位，保留前導零）
-2. name: 「病患:」標籤後的姓名（2-4個中文字，逐字讀取勿遺漏）
+1. patient_line: 只逐字抄錄黃色彈出框中緊接「狀態:已排程」下方、以「病患:」開頭的完整一行，包含標籤、病歷號（保留前導零）與同一行姓名。姓名或號碼不清楚時整欄填 null。不可跨行拼接、不可用背景欄位或醫師名補值。
+2. header_mrn: 若左上「病患基本資料」區的「病歷號碼」輸入框完整清晰，獨立抄錄其中數字；否則填 null。此欄僅用於核對，不得代替 patient_line。
 3. date_roc: 此張圖左上方手術日期輸入框的完整數字（民國 YYYMMDD 或西元 YYYYMMDD），看不到或無法確認則填 null
 4. codes: 「手術批價碼:」標籤後的代碼陣列。手術代碼固定5位純數字（如64286、64087），每組只取開頭5位數字（64286-關節鏡下旋轉肌→64286）；多組以-/、/,分隔；病歷號不是代碼；無則[]
 5. note: 「備註:」標籤後的完整文字
@@ -114,7 +124,7 @@ ${Object.entries(opCatsByType).map(([t,ns]) => `   ${t}: ${ns.join('、')}`).joi
   若備註只看得出廠牌，回傳所讀到的廠牌，交由程式檢查是否可對應品項。
 
 只回傳JSON，不加說明：
-{"patients":[{"mrn":"純數字","name":"姓名","date_roc":"1150612","codes":["64087"],"note":"備註","opName":"名稱或null","location":"L3或Rt或null","implants":[]}]}
+{"patients":[{"patient_line":null,"header_mrn":null,"date_roc":"1150612","codes":["64087"],"note":"備註","opName":"名稱或null","location":"L3或Rt或null","implants":[]}]}
 若無黃色框：{"patients":[]}` });
 
     console.log('[parse-image] calling Gemini, parts:', parts.length);
@@ -127,23 +137,21 @@ ${Object.entries(opCatsByType).map(([t,ns]) => `   ${t}: ${ns.join('、')}`).joi
     }
 
     const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    console.log('[parse-image] Gemini text:', text.substring(0, 500));
 
     if (!text) return res.status(500).json({ ok:false, error:'Gemini 無回應' });
 
     // 從文字中抽取 JSON
     const clean = text.replace(/```json\s*/g,'').replace(/```\s*/g,'').trim();
     const s = clean.indexOf('{'), e = clean.lastIndexOf('}');
-    if (s === -1 || e === -1) return res.status(500).json({ ok:false, error:'找不到JSON: '+clean.substring(0,200) });
+    if (s === -1 || e === -1) return res.status(500).json({ ok:false, error:'找不到辨識結果 JSON' });
 
     let parsed;
     try { parsed = JSON.parse(clean.substring(s, e+1)); }
-    catch(err) { return res.status(500).json({ ok:false, error:'JSON解析失敗: '+clean.substring(s,s+200) }); }
+    catch(err) { return res.status(500).json({ ok:false, error:'辨識結果 JSON 解析失敗' }); }
 
     const today = todayStr();
     const patients = (parsed.patients||[]).map(p => ({
-      mrn:   stripZeros(p.mrn),
-      name:  p.name||'',
+      ...patientIdentity(p.patient_line, p.header_mrn),
       date:  rocToAD(p.date_roc) || today,
       codes: [...new Set((p.codes||[]).map(c=>String(c).trim()).filter(c=>/^\d+$/.test(c)))],
       note:  p.note||'',
@@ -155,6 +163,7 @@ ${Object.entries(opCatsByType).map(([t,ns]) => `   ${t}: ${ns.join('、')}`).joi
     // 去除重複（同病歷號+日期+代碼組合）
     const seen = new Set();
     const unique = patients.filter(p => {
+      if (!p.mrn || !p.name) return true;
       const key = `${p.mrn}|${p.date}|${p.codes.sort().join(',')}`;
       if (seen.has(key)) return false;
       seen.add(key);

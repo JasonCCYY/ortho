@@ -613,7 +613,6 @@ const APP = {
       ]);
       console.log('[scan] response status:', res.status);
       const data = await res.json();
-      console.log('[scan] response data:', JSON.stringify(data).substring(0, 500));
       if(!data.ok) throw new Error(data.error || '解析失敗');
 
       const patients = data.patients;
@@ -696,7 +695,7 @@ const APP = {
 
         // 操作按鈕
         html += `<div class="scan-actions">
-          <button class="scan-btn-save" onclick="APP.scanConfirm(${idx})">✓ 新增</button>
+          ${p.mrn && p.name ? `<button class="scan-btn-save" onclick="APP.scanConfirm(${idx})">✓ 新增</button>` : '<span class="scan-note">請編輯確認病歷號與姓名</span>'}
           <button class="scan-btn-edit" onclick="APP.scanAddCode(${idx})">＋代碼</button>
           <button class="scan-btn-edit" onclick="APP.scanEdit(${idx})">✏ 編輯</button>
           <button class="scan-btn-skip" onclick="APP.scanSkip(${idx})">略過</button>
@@ -769,6 +768,10 @@ const APP = {
   async scanConfirm(idx) {
     const p = this._scanPatients?.[idx];
     if(!p) return;
+    if (!p.mrn || !p.name) {
+      this.toast('請先編輯確認病歷號與姓名');
+      return;
+    }
     const card = document.getElementById(`scan-card-${idx}`);
     try {
       // 從代碼取類型（取第一個有 type 的代碼）
@@ -2298,6 +2301,10 @@ const APP = {
     if(this._savingOp) return;
     const d={date:document.getElementById('s-date').value.replace(/-/g,'/'),area:document.getElementById('s-area-val').value,mrn:document.getElementById('s-mrn').value.trim(),clinicId:document.getElementById('s-clinicid')?.value.trim()||'',name:document.getElementById('s-name').value.trim(),type:document.getElementById('s-type-val').value,opName:document.getElementById('s-opname').value,location:document.getElementById('s-location').value.trim(),implant:document.getElementById('s-bone-val').value,note:document.getElementById('s-note').value.trim()};
     if(!d.date||!d.name){this.toast('請填入日期和姓名');return;}
+    if (this._scanEditIdx != null && !/^\d+$/.test(d.mrn)) {
+      this.toast('請填入正確的病歷號');
+      return;
+    }
     if(await this._checkDuplicate(d.name, d.date) && !confirm(`${d.date} 已有「${d.name}」的手術紀錄，確定仍要新增？`)) return;
     this._savingOp = true;
     const btn=this._lockSaveBtn('modal-op');
@@ -2511,7 +2518,12 @@ const APP = {
       const current = selections.get(key);
       selections.set(key, { ...product, qty: qty + (current?.qty || 0) });
     }
-    return [...selections.values()];
+    const rank = item => {
+      if (String(item.type || '').trim() === '生長因子') return 2;
+      if (/[氣气汽]化棒/.test(item.product)) return 1;
+      return 0;
+    };
+    return [...selections.values()].sort((a, b) => rank(a) - rank(b));
   },
   _formatScanImplants(selections, products) {
     return selections.map(item => {
