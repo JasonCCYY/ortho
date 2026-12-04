@@ -417,6 +417,7 @@ html,body{height:100%;font-family:'Noto Sans TC',sans-serif;background:var(--bg)
 /* ── 診號 App ── */
 .back-btn{display:flex;align-items:center;gap:5px;height:36px;padding:0 12px;border:none;background:var(--elevated);border-radius:var(--r-sm);color:var(--txt2);font-size:.84rem;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap;flex-shrink:0}
 .back-btn:active{background:var(--acc-lt);color:var(--accent)}
+#clinic-scroll > .clinic-section{flex-shrink:0}
 .clinic-section{background:var(--surface);border-radius:var(--r);border:1px solid var(--border);overflow:hidden;box-shadow:var(--shadow)}
 .clinic-section-hdr{display:flex;align-items:center;gap:7px;padding:13px 16px 10px;font-size:.97rem;font-weight:700;color:var(--txt);border-bottom:1px solid var(--border)}
 .clinic-col-hdr{position:relative;top:0;z-index:1;background:var(--bg);border-bottom:2px solid var(--border);height:34px}

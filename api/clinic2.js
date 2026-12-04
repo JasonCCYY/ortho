@@ -1,7 +1,7 @@
 const http  = require('http');
 const iconv = require('iconv-lite');
 
-const DOCTORS = ['\u8607\u7687\u5112', '\u7a0b\u4fca\u5091'];
+const DOCTORS = ['\u8607\u7687\u5112', '\u7a0b\u4fca\u5091', '\u9673\u99ff\u9298'];
 
 module.exports = async (req, res) => {
   function fetchHtml(dateStr) {
