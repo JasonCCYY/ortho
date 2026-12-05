@@ -62,6 +62,11 @@ function todayStr(now = new Date()) {
   return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('/');
 }
 
+function scanDate(value, today) {
+  const date = rocToAD(value);
+  return date && date >= today ? date : today;
+}
+
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Method not allowed' });
 
@@ -152,7 +157,7 @@ ${Object.entries(opCatsByType).map(([t,ns]) => `   ${t}: ${ns.join('、')}`).joi
     const today = todayStr();
     const patients = (parsed.patients||[]).map(p => ({
       ...patientIdentity(p.patient_line, p.header_mrn),
-      date:  rocToAD(p.date_roc) || today,
+      date: scanDate(p.date_roc, today),
       codes: [...new Set((p.codes||[]).map(c=>String(c).trim()).filter(c=>/^\d+$/.test(c)))],
       note:  p.note||'',
       opName:   p.opName   && p.opName   !== 'null' ? p.opName   : '',
