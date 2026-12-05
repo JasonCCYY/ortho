@@ -106,13 +106,13 @@ module.exports = async (req, res) => {
 2. header_mrn: 若左上「病患基本資料」區的「病歷號碼」輸入框完整清晰，獨立抄錄其中數字；否則填 null。此欄僅用於核對，不得代替 patient_line。
 3. date_roc: 此張圖左上方手術日期輸入框的完整數字（民國 YYYMMDD 或西元 YYYYMMDD），看不到或無法確認則填 null
 4. codes: 「手術批價碼:」標籤後的代碼陣列。手術代碼固定5位純數字（如64286、64087），每組只取開頭5位數字（64286-關節鏡下旋轉肌→64286）；多組以-/、/,分隔；病歷號不是代碼；無則[]
-5. note: 「備註:」標籤後的完整文字
+5. note: 「備註:」標籤後直到黃色彈出框備註結尾的完整文字。接續讀取因欄寬自動換行的各行；若品名和規格被拆到兩行，要合成同一品項，例如「漢森柏」行尾接下一行開頭「0.5cc」時，抄成「漢森柏0.5cc」。
 6. opName: 查表流程：手術批價碼（5位數）→ 以下代碼對照表查出類型 → 從類型清單選最接近名稱；若代碼查無類型或清單無符合，再從「手術批價碼:」的說明文字推斷（VP=vertebroplasty, KP=kyphoplasty）；不可用背景欄位文字；完全無法判斷則null${codeTypes && Object.keys(codeTypes).length ? `
    代碼→類型: ${JSON.stringify(codeTypes)}` : ''}${opCatsByType && Object.keys(opCatsByType).length ? `
    類型→名稱清單:
 ${Object.entries(opCatsByType).map(([t,ns]) => `   ${t}: ${ns.join('、')}`).join('\n')}` : ''}
 7. location: 手術部位。脊椎手術→椎節（如L3、T12、L3-L4）；四肢/關節→Rt/Lt/Bilateral；無法辨識→null
-8. implants: 從備註辨識骨材、生長因子及廠牌，回傳陣列；沒有相關文字才回傳 []。
+8. implants: 從合併換行後的完整備註辨識骨材、生長因子及廠牌，回傳陣列；沒有相關文字才回傳 []。品名與下一行的規格一起比對清單，例如「漢森柏0.5cc」可對應清單上的「漢森柏0.5」，其中 0.5cc 是規格。
    骨材縮寫：「縮寫*N」→「對應品名 ×N」；忽略縮寫前的分隔符（例如 ;*I*2 等同 I*2）。有縮寫對照時優先查表。
    沒有縮寫對照時，依備註的品名、廠牌、用途及手術上下文，從廠牌對照推斷最可能的產品。若只能辨識到廠牌或品名片段，回傳讀到的文字，供程式再比對；不自行編造名稱。每個品項只回傳一次，多件用 ×N。${abbrevList && abbrevList.length ? `
    辨識縮寫對照（縮寫=廠牌 產品）: ${abbrevList.join('、')}` : ''}${brandProducts && Object.keys(brandProducts).length ? `

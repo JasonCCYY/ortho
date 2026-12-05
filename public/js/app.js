@@ -617,7 +617,9 @@ const APP = {
 
       const patients = data.patients;
       for (const p of patients) {
-        const noteParts = String(p.note || '').split(/[;；,，、\n]+/);
+        const noteParts = String(p.note || '').normalize('NFKC')
+          .replace(/([\p{L}])[^\S\r\n]*\r?\n[^\S\r\n]*(?=\d+(?:\.\d+)?[^\S\r\n]*cc\b)/giu, '$1')
+          .split(/[;；,，、\r\n]+/);
         const recognized = this._matchScanImplants(p.implants, products, '中正');
         const fromNote = this._matchScanImplants(noteParts, products, '中正');
         const merged = new Map(recognized.map(c => [JSON.stringify([c.brand, c.product]), c]));
@@ -2504,9 +2506,18 @@ const APP = {
       const name = normalize(quantity ? quantity[1] : text);
       const qty = quantity ? Number(quantity[2]) : 1;
       if (!name || !Number.isSafeInteger(qty) || qty < 1) continue;
-      const qualified = catalog.filter(c => normalize(c.brand + ' ' + c.product) === name);
-      const candidates = qualified.length ? qualified : catalog.filter(c =>
-        [c.product, c.surgRecord, c.abbrev].some(label => normalize(label) === name));
+      const findCandidates = label => {
+        const qualified = catalog.filter(c => normalize(c.brand + ' ' + c.product) === label);
+        return qualified.length ? qualified : catalog.filter(c =>
+          [c.product, c.surgRecord, c.abbrev].some(value => normalize(value) === label));
+      };
+      let candidates = findCandidates(name);
+      // The schedule can include a volume unit omitted by the catalog.
+      if (!candidates.length && /\d\s*cc$/.test(name)) {
+        const withoutUnit = name.replace(/\s*cc$/, '');
+        candidates = findCandidates(withoutUnit);
+        if (!candidates.length) candidates = findCandidates(withoutUnit.replace(/\s+(?=\d+(?:\.\d+)?$)/, ''));
+      }
       const distinct = new Map();
       for (const c of candidates) {
         const key = JSON.stringify([c.brand, c.product]);
